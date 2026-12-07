@@ -121,6 +121,9 @@ public interface IMarcajeService
 {
     Task<PaginaResultado<MarcajeFila>> BuscarAsync(MarcajeFiltro filtro, CancellationToken ct = default);
     Task<List<MarcajeFila>> ExportarAsync(MarcajeFiltro filtro, CancellationToken ct = default);
+
+    /// <summary>Una fila por empleado activo y fecha del rango, con incapacidades, festivos y vacaciones resueltos.</summary>
+    Task<List<HorarioDiarioFila>> ExportarHorarioDiarioAsync(MarcajeFiltro filtro, CancellationToken ct = default);
     Task<byte[]?> ObtenerFotoAsync(int id, CancellationToken ct = default);
 }
 
@@ -143,7 +146,71 @@ public sealed class MarcajeService(ChecadorDbContext db) : IMarcajeService
     public Task<List<MarcajeFila>> ExportarAsync(MarcajeFiltro filtro, CancellationToken ct = default) =>
         Consultar(filtro).ToListAsync(ct);
 
-    private IQueryable<MarcajeFila> Consultar(MarcajeFiltro filtro)
+    /// <remarks>
+    /// El filtro Tipo se ignora (el reporte necesita los 4 tipos). El filtro Equipo limita los empleados
+    /// a quienes marcaron en ese equipo dentro del rango.
+    /// </remarks>
+    public async Task<List<HorarioDiarioFila>> ExportarHorarioDiarioAsync(MarcajeFiltro filtro, CancellationToken ct = default)
+    {
+        var (desdeFecha, hastaFecha) = NormalizarRango(filtro);
+        var desde = desdeFecha.ToDateTime(TimeOnly.MinValue);
+        var hasta = hastaFecha.AddDays(1).ToDateTime(TimeOnly.MinValue);
+
+        var activos = db.MM_TRABAJADOREs.AsNoTracking().Where(t => t.status == true);
+        foreach (var t in EmpleadoService.Terminos(filtro.Trabajador))
+        {
+            if (int.TryParse(t, out var id))
+                activos = activos.Where(e => e.IDTrabajador == id);
+            else
+                activos = activos.Where(e => e.Nombre.Contains(t) || e.ApellidoP.Contains(t) || e.ApellidoM.Contains(t));
+        }
+        if (!string.IsNullOrWhiteSpace(filtro.Equipo))
+        {
+            var equipo = filtro.Equipo.Trim();
+            activos = activos.Where(e => db.MM_HORARIOs.Any(h => h.IDTrabajador == e.IDTrabajador
+                && h.Horaregistro >= desde && h.Horaregistro < hasta && h.NBEquipo != null && h.NBEquipo.Contains(equipo)));
+        }
+
+        var empleados = (await activos
+                .Select(e => new { e.IDTrabajador, e.ApellidoP, e.ApellidoM, e.Nombre })
+                .ToListAsync(ct))
+            .Select(e => new EmpleadoActivo(e.IDTrabajador, $"{e.ApellidoP} {e.ApellidoM} {e.Nombre}".Trim()))
+            .ToList();
+        var ids = activos.Select(e => e.IDTrabajador);
+
+        var marcajes = (await db.MM_HORARIOs.AsNoTracking()
+                .Where(h => h.Horaregistro >= desde && h.Horaregistro < hasta
+                    && h.IDTrabajador != null && ids.Contains(h.IDTrabajador.Value))
+                .Select(h => new { h.IDTrabajador, h.Horaregistro, h.TipoRegistro, h.NBEquipo })
+                .ToListAsync(ct))
+            .Select(h => new MarcajeBasico(h.IDTrabajador!.Value, h.Horaregistro, h.TipoRegistro, h.NBEquipo))
+            .ToList();
+
+        var festivos = (await db.DiaFestivos.AsNoTracking()
+                .Where(d => d.Estatus && d.Fecha >= desde && d.Fecha < hasta)
+                .Select(d => d.Fecha)
+                .ToListAsync(ct))
+            .Select(DateOnly.FromDateTime)
+            .ToHashSet();
+
+        var vacaciones = (await db.MM_TRABAJADOR_VACACIONEs.AsNoTracking()
+                .Where(v => v.Estatus && v.FechaInicio < hasta && v.FechaFin >= desde && ids.Contains(v.IDTrabajador))
+                .Select(v => new { v.IDTrabajador, v.FechaInicio, v.FechaFin })
+                .ToListAsync(ct))
+            .Select(v => new PeriodoVacaciones(v.IDTrabajador, DateOnly.FromDateTime(v.FechaInicio), DateOnly.FromDateTime(v.FechaFin)))
+            .ToList();
+
+        var incapacidades = (await db.MM_TRABAJADOR_INCAPACIDADEs.AsNoTracking()
+                .Where(i => i.Estatus && i.FechaInicio < hasta && i.FechaFin >= desde && ids.Contains(i.IDTrabajador))
+                .Select(i => new { i.IDTrabajador, i.FechaInicio, i.FechaFin })
+                .ToListAsync(ct))
+            .Select(i => new PeriodoIncapacidad(i.IDTrabajador, DateOnly.FromDateTime(i.FechaInicio), DateOnly.FromDateTime(i.FechaFin)))
+            .ToList();
+
+        return HorarioDiarioBuilder.Construir(empleados, marcajes, festivos, vacaciones, desdeFecha, hastaFecha, incapacidades);
+    }
+
+    private static (DateOnly Desde, DateOnly Hasta) NormalizarRango(MarcajeFiltro filtro)
     {
         var hoy = DateOnly.FromDateTime(DateTime.Today);
         filtro.Hasta ??= hoy;
@@ -151,9 +218,14 @@ public sealed class MarcajeService(ChecadorDbContext db) : IMarcajeService
         if (filtro.Desde > filtro.Hasta) (filtro.Desde, filtro.Hasta) = (filtro.Hasta, filtro.Desde);
         if (filtro.Hasta.Value.DayNumber - filtro.Desde.Value.DayNumber > DiasMaximosConsulta)
             filtro.Desde = filtro.Hasta.Value.AddDays(-DiasMaximosConsulta);
+        return (filtro.Desde.Value, filtro.Hasta.Value);
+    }
 
-        var desde = filtro.Desde.Value.ToDateTime(TimeOnly.MinValue);
-        var hasta = filtro.Hasta.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
+    private IQueryable<MarcajeFila> Consultar(MarcajeFiltro filtro)
+    {
+        var (desdeFecha, hastaFecha) = NormalizarRango(filtro);
+        var desde = desdeFecha.ToDateTime(TimeOnly.MinValue);
+        var hasta = hastaFecha.AddDays(1).ToDateTime(TimeOnly.MinValue);
 
         var query = db.MM_HORARIOs.AsNoTracking().Where(h => h.Horaregistro >= desde && h.Horaregistro < hasta);
         if (filtro.Tipo is { } tipo) query = query.Where(h => h.TipoRegistro == tipo);

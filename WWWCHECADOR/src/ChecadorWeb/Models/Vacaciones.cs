@@ -14,7 +14,8 @@ public sealed record VacacionFila(
     DateTime CreateTime,
     string? CreateUsuario,
     DateTime UpdateTime,
-    string? UpdateUsuario);
+    string? UpdateUsuario,
+    int DiasDescontados = 0);
 
 public sealed class VacacionAlta
 {
@@ -25,11 +26,6 @@ public sealed class VacacionAlta
     [Required(ErrorMessage = "La fecha de fin es obligatoria.")]
     [Display(Name = "Fecha de fin")]
     public DateOnly? FechaFin { get; set; }
-
-    [Required(ErrorMessage = "Los días tomados son obligatorios.")]
-    [Range(1, 365, ErrorMessage = "Los días tomados deben ser al menos 1.")]
-    [Display(Name = "Días tomados")]
-    public int? DiasTomados { get; set; }
 
     [Range(2000, 2100, ErrorMessage = "Año fuera de rango.")]
     [Display(Name = "Periodo / Año")]

@@ -18,6 +18,18 @@ public class SyncManager
     private readonly bool _scheduleRefreshEnabled;
     private readonly TimeSpan _cadenciaActualizacionHorarios;
 
+    // Control de actualización del calendario de días no laborables
+    // (usa la misma cadencia y el mismo interruptor que los horarios: ScheduleRefresh:CadenciaHoras / Enabled)
+    private static readonly TimeSpan ReintentoCalendario = TimeSpan.FromMinutes(5);
+    private DateTime _ultimoIntentoCalendario = DateTime.MinValue;
+    private int _ultimoTrabajadorCalendario;
+
+    // Diagnóstico de conectividad: se registra solo al cambiar de estado y como recordatorio periódico.
+    private static readonly TimeSpan RecordatorioSinConexion = TimeSpan.FromMinutes(30);
+    private bool? _ultimaConexionConocida;
+    private DateTime _inicioSinConexion = DateTime.MinValue;
+    private DateTime _ultimoLogSinConexion = DateTime.MinValue;
+
     public event EventHandler<string>? OnSyncStatusChanged;
 
     /// <summary>
@@ -78,6 +90,7 @@ public class SyncManager
             try
             {
                 bool hayConexion = await _apiClient.CheckHealthAsync();
+                RegistrarCambioConectividad(hayConexion);
                 int idTrabajadorActual = ObtenerTrabajadorActualParaHeartbeat();
                 await EmitirHeartbeatSiCorrespondeAsync(idTrabajadorActual);
 
@@ -103,6 +116,11 @@ public class SyncManager
                     {
                         await RefrescarHorariosWorkerCacheAsync(idTrabajadorActual);
                     }
+
+                    if (_scheduleRefreshEnabled)
+                    {
+                        await RefrescarCalendarioNoLaborableAsync(idTrabajadorActual);
+                    }
                 }
                 else
                 {
@@ -123,6 +141,44 @@ public class SyncManager
                 break;
             }
         }
+    }
+
+    private void RegistrarCambioConectividad(bool hayConexion)
+    {
+        DateTime ahora = DateTime.Now;
+
+        if (hayConexion)
+        {
+            if (_ultimaConexionConocida == false)
+            {
+                _repository.RegistrarLog("INFO", "SyncManager.Conectividad",
+                    $"Conexión con la API restablecida tras {(ahora - _inicioSinConexion).TotalMinutes:F1} min sin conexión.");
+            }
+            else if (_ultimaConexionConocida == null)
+            {
+                _repository.RegistrarLog("INFO", "SyncManager.Conectividad", "Conexión con la API disponible al iniciar la sincronización.");
+            }
+
+            _ultimaConexionConocida = true;
+            return;
+        }
+
+        string motivo = (_apiClient.UltimoMotivoHealth ?? "Sin detalle").TrimEnd('.', ' ');
+        if (_ultimaConexionConocida != false)
+        {
+            _inicioSinConexion = ahora;
+            _ultimoLogSinConexion = ahora;
+            _repository.RegistrarLog("WARN", "SyncManager.Conectividad",
+                $"Sin conexión con la API ({_apiClient.BaseUrl}). Motivo: {motivo}. Modo fuera de línea activo.");
+        }
+        else if ((ahora - _ultimoLogSinConexion) >= RecordatorioSinConexion)
+        {
+            _ultimoLogSinConexion = ahora;
+            _repository.RegistrarLog("WARN", "SyncManager.Conectividad",
+                $"Continúa sin conexión con la API desde hace {(ahora - _inicioSinConexion).TotalMinutes:F0} min. Último motivo: {motivo}.");
+        }
+
+        _ultimaConexionConocida = false;
     }
 
     private int ObtenerTrabajadorActualParaHeartbeat()
@@ -233,6 +289,82 @@ public class SyncManager
         }
 
         _ultimaActualizacionHorarios = DateTime.Now;
+    }
+
+    /// <summary>
+    /// Descarga festivos y vacaciones del año actual y el siguiente y reemplaza el caché local
+    /// del intervalo solo si la API responde con éxito. Un fallo conserva el caché anterior.
+    /// </summary>
+    private async Task RefrescarCalendarioNoLaborableAsync(int idTrabajador)
+    {
+        if (idTrabajador <= 0) return;
+
+        DateTime hoy = DateTime.Today;
+        DateTime desde = new(hoy.Year, 1, 1);
+        DateTime hasta = new(hoy.Year + 1, 12, 31);
+
+        var cobertura = _repository.ObtenerCoberturaCalendario(idTrabajador);
+        bool vigente = cobertura != null
+            && cobertura.CubreDesde.Date <= desde
+            && cobertura.CubreHasta.Date >= hasta
+            && (DateTime.Now - cobertura.FechaSincronizacion) < _cadenciaActualizacionHorarios;
+        if (vigente) return;
+
+        if (_ultimoTrabajadorCalendario == idTrabajador && (DateTime.Now - _ultimoIntentoCalendario) < ReintentoCalendario)
+        {
+            return;
+        }
+
+        _ultimoTrabajadorCalendario = idTrabajador;
+        _ultimoIntentoCalendario = DateTime.Now;
+
+        var resp = await _apiClient.GetNonWorkingDaysAsync(idTrabajador, desde, hasta);
+        if (resp == null || resp.Exito != 1 || resp.Data == null)
+        {
+            _repository.RegistrarLog("WARN", "SyncManager.Calendario",
+                $"No se pudo actualizar el calendario para trabajador={idTrabajador}. Motivo: {resp?.Mensaje ?? "Sin respuesta de API"}");
+            return;
+        }
+
+        if (resp.Data.Desde.Date != desde || resp.Data.Hasta.Date != hasta)
+        {
+            _repository.RegistrarLog("WARN", "SyncManager.Calendario",
+                $"La API devolvió un intervalo distinto al solicitado ({resp.Data.Desde:yyyy-MM-dd} a {resp.Data.Hasta:yyyy-MM-dd}). Se conserva el caché anterior.");
+            return;
+        }
+
+        var festivos = resp.Data.Festivos.Select(f => new DiaFestivoLocal
+        {
+            IdServidor = f.Id,
+            Fecha = f.Fecha.Date,
+            Descripcion = f.Descripcion,
+            EsOficial = f.EsOficial
+        }).ToList();
+
+        var vacaciones = resp.Data.Vacaciones
+            .Where(v => v.FechaFin.Date >= v.FechaInicio.Date)
+            .Select(v => new VacacionTrabajadorLocal
+            {
+                IdServidor = v.Id,
+                IdTrabajador = idTrabajador,
+                FechaInicio = v.FechaInicio.Date,
+                FechaFin = v.FechaFin.Date,
+                Observaciones = v.Observaciones
+            }).ToList();
+
+        var incapacidades = (resp.Data.Incapacidad ?? new List<IncapacidadDto>())
+            .Where(i => i.FechaFin.Date >= i.FechaInicio.Date)
+            .Select(i => new IncapacidadTrabajadorLocal
+            {
+                IdServidor = i.Id,
+                IdTrabajador = idTrabajador,
+                FechaInicio = i.FechaInicio.Date,
+                FechaFin = i.FechaFin.Date
+            }).ToList();
+
+        _repository.GuardarCalendarioNoLaborable(idTrabajador, desde, hasta, festivos, vacaciones, incapacidades);
+        _repository.RegistrarLog("INFO", "SyncManager.Calendario",
+            $"Calendario actualizado para trabajador={idTrabajador}. Intervalo={desde:yyyy-MM-dd}..{hasta:yyyy-MM-dd}; Festivos={festivos.Count}; Vacaciones={vacaciones.Count}; Incapacidades={incapacidades.Count}.");
     }
 
     private async Task ProcesarColaPendientesAsync()

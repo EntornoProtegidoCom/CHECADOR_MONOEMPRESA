@@ -20,6 +20,8 @@ public partial class ChecadorDbContext : DbContext
 
     public virtual DbSet<MM_HORARIO> MM_HORARIOs { get; set; }
 
+    public virtual DbSet<MM_TRABAJADOR_INCAPACIDADE> MM_TRABAJADOR_INCAPACIDADEs { get; set; }
+
     public virtual DbSet<MM_TRABAJADOR_VACACIONE> MM_TRABAJADOR_VACACIONEs { get; set; }
 
     public virtual DbSet<MM_TRABAJADORE> MM_TRABAJADOREs { get; set; }
@@ -185,6 +187,48 @@ public partial class ChecadorDbContext : DbContext
                 .HasColumnType("date");
         });
 
+        modelBuilder.Entity<MM_TRABAJADOR_INCAPACIDADE>(entity =>
+        {
+            entity.HasKey(e => e.ID).HasName("PK_MM_TRABAJADOR_INCAPACIDADES");
+
+            entity.ToTable("MM_TRABAJADOR_INCAPACIDADES");
+
+            entity.HasIndex(e => new { e.IDTrabajador, e.FechaInicio, e.FechaFin, e.Estatus }, "IX_MM_TRABAJADOR_INCAPACIDADES_Consulta");
+
+            entity.Property(e => e.FechaInicio).HasColumnType("date");
+            entity.Property(e => e.FechaFin).HasColumnType("date");
+            entity.Property(e => e.DiasIncapacidad).HasComputedColumnSql("(datediff(day,[FechaInicio],[FechaFin])+(1))", false);
+            entity.Property(e => e.RamoIncapacidad).HasDefaultValue((byte)1);
+            entity.Property(e => e.TipoCertificado).HasDefaultValue((byte)1);
+            entity.Property(e => e.Estatus).HasDefaultValue(true);
+            entity.Property(e => e.FolioIncapacidad)
+                .HasMaxLength(50)
+                .IsUnicode(false);
+            entity.Property(e => e.Diagnostico)
+                .HasMaxLength(250)
+                .IsUnicode(false);
+            entity.Property(e => e.RutaArchivo)
+                .HasMaxLength(500)
+                .IsUnicode(false);
+            entity.Property(e => e.Create_ID_USUARIO)
+                .HasMaxLength(25)
+                .IsUnicode(false);
+            entity.Property(e => e.Update_ID_USUARIO)
+                .HasMaxLength(25)
+                .IsUnicode(false);
+            entity.Property(e => e.create_time)
+                .HasDefaultValueSql("(getdate())")
+                .HasColumnType("datetime");
+            entity.Property(e => e.update_time)
+                .HasDefaultValueSql("(getdate())")
+                .HasColumnType("datetime");
+
+            entity.HasOne(d => d.IDTrabajadorNavigation).WithMany(p => p.MM_TRABAJADOR_INCAPACIDADEs)
+                .HasForeignKey(d => d.IDTrabajador)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_MM_INCAPACIDADES_TRABAJADOR");
+        });
+
         modelBuilder.Entity<MM_TRABAJADOR_VACACIONE>(entity =>
         {
             entity.HasKey(e => e.ID).HasName("PK_MM_TRABAJADOR_VACACIONES");
@@ -195,6 +239,7 @@ public partial class ChecadorDbContext : DbContext
 
             entity.Property(e => e.FechaInicio).HasColumnType("date");
             entity.Property(e => e.FechaFin).HasColumnType("date");
+            entity.Property(e => e.DiasTomados).HasComputedColumnSql("(datediff(day,[FechaInicio],[FechaFin])+(1))", false);
             entity.Property(e => e.Estatus).HasDefaultValue(true);
             entity.Property(e => e.Observaciones)
                 .HasMaxLength(250)

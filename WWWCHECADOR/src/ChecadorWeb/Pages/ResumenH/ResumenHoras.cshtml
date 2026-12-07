@@ -43,9 +43,10 @@
 <div class="alert alert-info">
     Las jornadas completas suman entrada a salida, descontando la comida cuando existen los cuatro marcajes.
     Sábados y domingos se excluyen del reporte, de los totales y de las omisiones, aunque tengan marcajes.
-    INCOMPLETO no suma horas. FALTA indica un día de lunes a viernes sin marcajes y cuenta como omisión,
+    INCOMPLETO no suma horas. SIN REGISTRO indica un día de lunes a viernes sin marcajes y cuenta como omisión,
     incluso en fechas futuras, festivos u otros descansos; no se aplica un calendario de excepciones.
-    Verde: 8 horas o más; amarillo: menos de 8 horas; rojo: omisiones.
+    Colores por día: sin color, jornada entre 07:50:00 y 08:10:00 (inclusive);
+    rojo, jornada menor a 07:50:00 o mayor a 08:10:00, así como INCOMPLETO y SIN REGISTRO.
     Las duraciones se muestran en horas:minutos:segundos, redondeadas al segundo.
     Los totales se calculan antes de redondear; los que tienen omisiones son parciales.
 </div>
@@ -66,7 +67,7 @@ else if (Model.Resultado is { } reporte)
         }
         else
         {
-            <div class="table-responsive">
+            <div class="table-responsive tabla-scroll">
                 <table class="table table-bordered mb-0">
                     <caption>Horas:minutos:segundos · @reporte.Desde.ToString("dd/MM/yyyy") a @reporte.Hasta.ToString("dd/MM/yyyy")</caption>
                     <thead class="table-dark">
@@ -95,7 +96,7 @@ else if (Model.Resultado is { } reporte)
                                 @foreach (var fecha in fechas)
                                 {
                                     var detalle = empleado.Dias[fecha];
-                                    <td class="@(detalle.EsIncompleto ? "table-danger" : detalle.HorasEfectivas >= 8 ? "table-success" : "table-warning")">
+                                    <td class="@(detalle.EsIncompleto || detalle.FueraDeJornada ? "table-danger" : null)">
                                         @(detalle.EsIncompleto ? detalle.Estatus : FormatoDuracion.Texto(detalle.HorasEfectivas))
                                     </td>
                                 }

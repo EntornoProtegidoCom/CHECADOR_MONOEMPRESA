@@ -55,6 +55,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IBindingService, BindingService>();
 builder.Services.AddScoped<IAsistenciaService, AsistenciaService>();
 builder.Services.AddScoped<IWorkerScheduleService, WorkerScheduleService>();
+builder.Services.AddScoped<INonWorkingDaysService, NonWorkingDaysService>();
 
 var app = builder.Build();
 

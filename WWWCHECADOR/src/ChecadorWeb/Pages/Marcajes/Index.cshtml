@@ -17,7 +17,7 @@
            asp-route-Trabajador="@Model.Filtro.Trabajador"
            asp-route-Tipo="@Model.Filtro.Tipo"
            asp-route-Equipo="@Model.Filtro.Equipo"
-           title="Descargar todos los marcajes de la consulta, de todas las páginas">Descargar Excel</a>
+           title="Descarga el horario diario (una fila por empleado activo y fecha) del rango consultado">Descargar Excel</a>
     }
 </div>
 
@@ -55,6 +55,12 @@
         </div>
     </div>
     <p class="form-text mb-0 mt-2">Rango máximo: @MarcajeService.DiasMaximosConsulta días. Por defecto se muestran los últimos 7 días.</p>
+    <p class="form-text mb-0 mt-1">
+        <strong>Excel:</strong> el archivo muestra una fila por empleado activo y fecha (solo lunes a viernes) con sus marcajes en columnas.
+        El filtro <em>Tipo</em> no se aplica a la descarga porque requiere los cuatro tipos de marcaje;
+        el filtro <em>Equipo</em> limita la descarga a los empleados que marcaron en ese equipo dentro del rango.
+        Incapacidades, festivos y vacaciones se identifican con su leyenda y no cuentan como falta.
+    </p>
 </form>
 
 @if (Model.ErrorCarga is not null)

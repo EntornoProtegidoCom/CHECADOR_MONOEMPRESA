@@ -47,5 +47,7 @@ public partial class MM_TRABAJADORE
 
     public virtual ICollection<MM_HORARIO> MM_HORARIOs { get; set; } = new List<MM_HORARIO>();
 
+    public virtual ICollection<MM_TRABAJADOR_INCAPACIDADE> MM_TRABAJADOR_INCAPACIDADEs { get; set; } = new List<MM_TRABAJADOR_INCAPACIDADE>();
+
     public virtual ICollection<MM_TRABAJADOR_VACACIONE> MM_TRABAJADOR_VACACIONEs { get; set; } = new List<MM_TRABAJADOR_VACACIONE>();
 }

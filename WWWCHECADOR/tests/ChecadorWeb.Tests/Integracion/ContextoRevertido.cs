@@ -60,6 +60,10 @@ public sealed class ContextoRevertido : IAsyncDisposable
     public EstacionService Estaciones => new(Db, new MonitorFijo<HeartbeatOptions>(new HeartbeatOptions()));
     public MarcajeService Marcajes => new(Db);
 
+    public ChecadaService CrearChecadas(ChecadaOptions? opciones = null) =>
+        new(Db, new MemoryCache(new MemoryCacheOptions()), Auditoria, new MonitorFijo<ChecadaOptions>(opciones ?? new ChecadaOptions()),
+            NullLogger<ChecadaService>.Instance);
+
     /// <summary>Ejecuta un procedimiento heredado con parámetro XML dentro de la misma transacción.</summary>
     public async Task<DataSet> EjecutarSpXmlAsync(string procedimiento, string accion, params (string Nombre, object? Valor)[] campos)
     {

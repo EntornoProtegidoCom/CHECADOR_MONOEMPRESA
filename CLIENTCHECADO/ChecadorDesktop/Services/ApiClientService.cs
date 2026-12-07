@@ -13,6 +13,8 @@ public class ApiClientService
     private readonly string _baseUrl;
     private readonly string _apiKey;
 
+    public string BaseUrl => _baseUrl;
+
     public ApiClientService()
     {
         var config = new ConfigurationBuilder()
@@ -34,15 +36,24 @@ public class ApiClientService
     }
 
     // --- HEALTH CHECK ---
+    /// <summary>Motivo del último fallo de <see cref="CheckHealthAsync"/>; null si la última comprobación fue exitosa.</summary>
+    public string? UltimoMotivoHealth { get; private set; }
+
     public async Task<bool> CheckHealthAsync()
     {
         try
         {
             var res = await _httpClient.GetAsync("api/health");
+            UltimoMotivoHealth = res.IsSuccessStatusCode ? null : $"HTTP {(int)res.StatusCode} {res.ReasonPhrase}";
             return res.IsSuccessStatusCode;
         }
-        catch
+        catch (Exception ex)
         {
+            var raiz = ex;
+            while (raiz.InnerException != null) raiz = raiz.InnerException;
+            UltimoMotivoHealth = ex is TaskCanceledException
+                ? "Tiempo de espera agotado"
+                : $"{ex.GetType().Name}: {ExtraerMensajeSeguro(raiz.Message)}";
             return false;
         }
     }
@@ -97,6 +108,47 @@ public class ApiClientService
         catch (Exception ex)
         {
             return new ApiResponseDto<WorkerScheduleResponseDto> { Exito = 0, Mensaje = ex.Message };
+        }
+    }
+
+    // --- DÍAS NO LABORABLES ---
+    /// <summary>
+    /// Obtiene los días festivos activos y las vacaciones activas del trabajador que se traslapan con el intervalo.
+    /// Endpoint: GET /api/workers/{idTrabajador}/non-working-days?from=yyyy-MM-dd&amp;to=yyyy-MM-dd
+    /// </summary>
+    public async Task<ApiResponseDto<NonWorkingDaysResponseDto>?> GetNonWorkingDaysAsync(int idTrabajador, DateTime desde, DateTime hasta)
+    {
+        try
+        {
+            string from = desde.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            string to = hasta.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var res = await _httpClient.GetAsync($"api/workers/{idTrabajador}/non-working-days?from={from}&to={to}");
+            string resJson = await res.Content.ReadAsStringAsync();
+
+            if (!res.IsSuccessStatusCode)
+            {
+                return new ApiResponseDto<NonWorkingDaysResponseDto>
+                {
+                    Exito = 0,
+                    Mensaje = $"Error HTTP {(int)res.StatusCode}: {ExtraerMensajeSeguro(resJson)}"
+                };
+            }
+
+            var parsed = TryDeserializeApiResponse<NonWorkingDaysResponseDto>(resJson);
+            if (parsed != null)
+            {
+                return parsed;
+            }
+
+            return new ApiResponseDto<NonWorkingDaysResponseDto>
+            {
+                Exito = 0,
+                Mensaje = $"La API no devolvio JSON valido. Respuesta: {ExtraerMensajeSeguro(resJson)}"
+            };
+        }
+        catch (Exception ex)
+        {
+            return new ApiResponseDto<NonWorkingDaysResponseDto> { Exito = 0, Mensaje = ex.Message };
         }
     }
 

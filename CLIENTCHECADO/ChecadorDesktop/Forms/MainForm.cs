@@ -19,7 +19,7 @@ public class MainForm : Form
     private readonly WebcamService _webcamService;
     private readonly SyncManager _syncManager;
     private readonly AlertScheduler _alertScheduler;
-
+    private readonly CalendarioLaboralService _calendario;
     private static string appVersion = string.Empty;
 
     private int _idTrabajadorActual;
@@ -58,7 +58,8 @@ public class MainForm : Form
         _apiClient = new ApiClientService();
         _webcamService = new WebcamService();
         _syncManager = new SyncManager(_repository, _apiClient);
-        _alertScheduler = new AlertScheduler(_repository, _apiClient, _webcamService);
+        _calendario = new CalendarioLaboralService(_repository);
+        _alertScheduler = new AlertScheduler(_repository, _apiClient, _webcamService, _calendario);
 
         ConstruirUI();
         ConstruirSystemTray();
@@ -617,9 +618,12 @@ public class MainForm : Form
             return;
         }
 
-        if (!AlertScheduler.EsDiaLaboral(DateTime.Now))
+        if (_trabajadorCacheActual == null) return;
+
+        var evaluacionAlerta = _calendario.Evaluar(DateTime.Now, _trabajadorCacheActual.IdTrabajador);
+        if (!evaluacionAlerta.EsLaborable)
         {
-            _repository.RegistrarLog("INFO", "Alerta", $"Disparo de alerta tipo {tipoRegistro} ignorado en fin de semana.");
+            _repository.RegistrarLog("INFO", "Alerta", $"Disparo de alerta tipo {tipoRegistro} ignorado: {evaluacionAlerta.MotivoLog}.");
             return;
         }
 
@@ -628,8 +632,6 @@ public class MainForm : Form
             _repository.RegistrarLog("INFO", "Alerta", $"Disparo ignorado: ya existe alerta activa. TipoSolicitado={tipoRegistro}");
             return;
         }
-
-        if (_trabajadorCacheActual == null) return;
 
         // Revalidar estado justo antes de abrir para descartar disparos encolados u obsoletos.
         DeterminarSiguienteMarcaje();
@@ -681,6 +683,7 @@ public class MainForm : Form
                 _repository,
                 _apiClient,
                 _webcamService,
+                _calendario,
                 pantallaPrincipal.WorkingArea);
 
             var resultado = formAlerta.ShowDialog(this);
@@ -694,7 +697,7 @@ public class MainForm : Form
                 _notifyIcon.ShowBalloonTip(
                     5000,
                     "Alerta vencida",
-                    "La alerta ya no está vigente. Los marcajes solo están permitidos de lunes a viernes.",
+                    "La alerta ya no está vigente. Los marcajes no están permitidos en fines de semana, días festivos, vacaciones ni incapacidades.",
                     ToolTipIcon.Info);
                 _pnlMarcaje.Visible = false;
                 MinimizarATray();
@@ -796,9 +799,10 @@ public class MainForm : Form
         _lblTrabajadorInfo.Text = $"Colaborador: {_nombreTrabajadorActual} (ID: {_idTrabajadorActual})";
         _lblMotivoBloqueo.Visible = false;
 
-        if (!AlertScheduler.EsDiaLaboral(DateTime.Now))
+        var evaluacionPanel = _calendario.Evaluar(DateTime.Now, _idTrabajadorActual);
+        if (!evaluacionPanel.EsLaborable)
         {
-            _lblTipoMarcajeSiguiente.Text = "No se permiten marcajes los sábados ni domingos.";
+            _lblTipoMarcajeSiguiente.Text = evaluacionPanel.MensajeMarcaje;
             _btnRegistrarAsistencia.Enabled = false;
             _pnlMarcaje.Visible = true;
             return;
@@ -867,11 +871,12 @@ public class MainForm : Form
 
     private async Task RegistrarAsistenciaAsync()
     {
-        if (!AlertScheduler.EsDiaLaboral(DateTime.Now))
+        var evaluacionInicial = _calendario.Evaluar(DateTime.Now, _idTrabajadorActual);
+        if (!evaluacionInicial.EsLaborable)
         {
             MostrarPanelMarcaje();
             MessageBox.Show(
-                "No se permiten registrar marcajes los sábados ni domingos.",
+                evaluacionInicial.MensajeMarcaje,
                 "Día no laborable",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
@@ -914,7 +919,7 @@ public class MainForm : Form
 
         var captura = _webcamService.CapturarFoto(_idTrabajadorActual, Environment.MachineName);
         DateTime ahora = DateTime.Now;
-        if (!AlertScheduler.EsDiaLaboral(ahora))
+        if (!_calendario.Evaluar(ahora, _idTrabajadorActual).EsLaborable)
         {
             MostrarPanelMarcaje();
             MessageBox.Show(
@@ -974,7 +979,7 @@ public class MainForm : Form
         };
 
         ahora = DateTime.Now;
-        if (!AlertScheduler.EsDiaLaboral(ahora))
+        if (!_calendario.Evaluar(ahora, _idTrabajadorActual).EsLaborable)
         {
             MostrarPanelMarcaje();
             MessageBox.Show(

@@ -1,11 +1,7 @@
-using System.Globalization;
 using ChecadorWeb.Infrastructure;
 using ChecadorWeb.Models;
 using ChecadorWeb.Security;
 using ChecadorWeb.Services;
-using DocumentFormat.OpenXml;
-using DocumentFormat.OpenXml.Packaging;
-using DocumentFormat.OpenXml.Spreadsheet;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -52,67 +48,16 @@ public class IndexModel(IMarcajeService marcajes, IAuditoria auditoria) : Pagina
     {
         Filtro = filtro;
         Response.Headers.CacheControl = "no-store";
-        var filas = await CargarAsync(() => marcajes.ExportarAsync(filtro, ct));
+        var filas = await CargarAsync(() => marcajes.ExportarHorarioDiarioAsync(filtro, ct));
         if (filas is null)
         {
             Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             return Page();
         }
 
-        using var archivo = new MemoryStream();
-        using (var documento = SpreadsheetDocument.Create(archivo, SpreadsheetDocumentType.Workbook))
-        {
-            var libro = documento.AddWorkbookPart();
-            libro.Workbook = new Workbook();
-            var hoja = libro.AddNewPart<WorksheetPart>();
-            using (var escritor = OpenXmlWriter.Create(hoja))
-            {
-                escritor.WriteStartElement(new Worksheet());
-                escritor.WriteStartElement(new SheetData());
-                EscribirFila(escritor, ["IdTrabajador", "Empleado", "Fecha", "Hora", "Tipo", "Equipo", "Correo", "Foto"]);
-                foreach (var m in filas)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    EscribirFila(escritor,
-                    [
-                        m.IdTrabajador?.ToString(CultureInfo.InvariantCulture) ?? "",
-                        m.NombreTrabajador ?? "",
-                        m.Hora.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
-                        m.Hora.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
-                        m.TipoNombre,
-                        m.Equipo ?? "—",
-                        m.Enviado == true ? "Enviado" : $"Pendiente ({m.Intentos ?? 0} intentos)",
-                        m.TieneFoto ? "Con foto" : "—",
-                    ]);
-                }
-                escritor.WriteEndElement();
-                escritor.WriteEndElement();
-            }
-            libro.Workbook.AppendChild(new Sheets(new Sheet
-            {
-                Id = libro.GetIdOfPart(hoja), SheetId = 1U, Name = "Marcajes",
-            }));
-            libro.Workbook.Save();
-        }
-
-        return File(archivo.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        return File(HorarioDiarioExcel.Generar(filas, ct),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             $"marcajes_{filtro.Desde:yyyy-MM-dd}_{filtro.Hasta:yyyy-MM-dd}.xlsx");
-    }
-
-    private static void EscribirFila(OpenXmlWriter escritor, string[] valores)
-    {
-        escritor.WriteStartElement(new Row());
-        foreach (var valor in valores)
-        {
-            escritor.WriteElement(new Cell(new InlineString(new Text(valor)
-            {
-                Space = SpaceProcessingModeValues.Preserve,
-            }))
-            {
-                DataType = CellValues.InlineString,
-            });
-        }
-        escritor.WriteEndElement();
     }
 
     internal static string? DetectarTipoImagen(byte[] datos)

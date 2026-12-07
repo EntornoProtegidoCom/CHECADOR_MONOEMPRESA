@@ -18,7 +18,8 @@
     <div class="row g-2 align-items-end">
         <div class="col-md-5">
             <label class="form-label" for="Texto">Buscar</label>
-            <input class="form-control" id="Texto" name="Texto" value="@Model.Filtro.Texto" placeholder="ID o nombre" maxlength="100" />
+            <input class="form-control" id="Texto" name="Texto" value="@Model.Filtro.Texto" placeholder="ID o nombre"
+                   maxlength="100" />
         </div>
         <div class="col-6 col-md-2">
             <label class="form-label" for="Estado">Estado</label>
@@ -30,12 +31,14 @@
         </div>
         <div class="col-6 col-md-2">
             <div class="form-check mb-2">
-                <input class="form-check-input" type="checkbox" id="SinHorario" name="SinHorario" value="true" checked="@Model.Filtro.SinHorario" data-autoenviar />
+                <input class="form-check-input" type="checkbox" id="SinHorario" name="SinHorario" value="true"
+                       checked="@Model.Filtro.SinHorario" data-autoenviar />
                 <label class="form-check-label" for="SinHorario">Sin horario</label>
             </div>
         </div>
         <div class="col-md-3 d-flex gap-2">
-            <button type="submit" class="btn btn-outline-primary flex-fill" data-texto-cargando="Buscando…">Buscar</button>
+            <button type="submit" class="btn btn-outline-primary flex-fill"
+                    data-texto-cargando="Buscando…">Buscar</button>
             <a class="btn btn-outline-secondary" asp-page="./Index">Limpiar</a>
         </div>
     </div>
@@ -76,25 +79,29 @@ else if (Model.Resultado is { } r)
                                 <td data-label="ID">@e.Id</td>
                                 <td data-label="Empleado">
                                     @e.NombreCompleto
-                                    @if (e.Activo != true) { <span class="badge bg-secondary ms-1">Inactivo</span> }
+                                    @if (e.Activo != true)
+                                    {
+                                        <span class="badge bg-secondary ms-1">Inactivo</span>
+                                    }
                                 </td>
                                 <td data-label="Entrada">@H(e.HoraEntrada)</td>
                                 <td data-label="Salida a comer">@H(e.HoraSalidaComida)</td>
                                 <td data-label="Entrada de comer">@H(e.HoraEntradaComida)</td>
                                 <td data-label="Salida">@H(e.HoraSalida)</td>
-                                <td data-label="Modificado" class="small text-muted">@(e.Actualizado?.ToString("dd/MM/yyyy HH:mm") ?? "—") @(e.ActualizadoPor)</td>
-                                <td class="celda-acciones">
-                                    @if (puedeEditar)
-                                    {
-                                        <a class="btn btn-sm btn-outline-primary" asp-page="./Editar" asp-route-id="@e.Id">Editar horario</a>
-                                    }
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </div>
-    <partial name="_Paginador" model="Model.Paginador" />
-}
+                                <td data-label="Modificado" class="small text-muted">@(e.Actualizado?.ToString("dd/MM/yyyy HH:mm")
+                                                                                                ?? "—") @(e.ActualizadoPor)</td>
+                                    <td class="celda-acciones">
+                                        @if (puedeEditar)
+                                        {
+                                            <a class="btn btn-sm btn-outline-primary" asp-page="./Editar" asp-route-id="@e.Id">Editar</a>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+        <partial name="_Paginador" model="Model.Paginador" />
+    }

@@ -13,7 +13,8 @@ public partial class MM_TRABAJADOR_VACACIONE
 
     public DateTime FechaFin { get; set; }
 
-    public int DiasTomados { get; set; }
+    /// <summary>Columna calculada por SQL Server (días naturales, inclusive).</summary>
+    public int? DiasTomados { get; set; }
 
     public int? PeriodoAnio { get; set; }
 

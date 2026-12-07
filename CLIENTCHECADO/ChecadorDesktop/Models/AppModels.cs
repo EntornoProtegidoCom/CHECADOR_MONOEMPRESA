@@ -46,6 +46,45 @@ public class WorkerCacheItem
     public string? HoraSalida { get; set; }
 }
 
+public class DiaFestivoLocal
+{
+    public int IdServidor { get; set; }
+    public DateTime Fecha { get; set; }
+    public string Descripcion { get; set; } = string.Empty;
+    public bool EsOficial { get; set; }
+}
+
+public class VacacionTrabajadorLocal
+{
+    public int IdServidor { get; set; }
+    public int IdTrabajador { get; set; }
+    public DateTime FechaInicio { get; set; }
+    public DateTime FechaFin { get; set; }
+    public string? Observaciones { get; set; }
+}
+
+public class IncapacidadTrabajadorLocal
+{
+    public int IdServidor { get; set; }
+    public int IdTrabajador { get; set; }
+    public DateTime FechaInicio { get; set; }
+    public DateTime FechaFin { get; set; }
+}
+
+/// <summary>
+/// Intervalo de fechas cubierto por la última sincronización exitosa del calendario
+/// de días no laborables de un trabajador.
+/// </summary>
+public class CalendarioCoberturaLocal
+{
+    public int IdTrabajador { get; set; }
+    public DateTime CubreDesde { get; set; }
+    public DateTime CubreHasta { get; set; }
+    public DateTime FechaSincronizacion { get; set; }
+
+    public bool Cubre(DateTime fecha) => fecha.Date >= CubreDesde.Date && fecha.Date <= CubreHasta.Date;
+}
+
 public class WorkerSessionLocal
 {
     public string NbEquipo { get; set; } = Environment.MachineName;
@@ -95,6 +134,41 @@ public class WorkerScheduleResponseDto
     public string? HoraSalidaComida { get; set; }
     public string? HoraEntradaComida { get; set; }
     public string? HoraSalida { get; set; }
+}
+
+/// <summary>
+/// DTO de respuesta del endpoint GET /api/workers/{id}/non-working-days.
+/// </summary>
+public class NonWorkingDaysResponseDto
+{
+    public DateTime Desde { get; set; }
+    public DateTime Hasta { get; set; }
+    public List<DiaFestivoDto> Festivos { get; set; } = new();
+    public List<VacacionDto> Vacaciones { get; set; } = new();
+    public List<IncapacidadDto>? Incapacidad { get; set; } = new();
+}
+
+public class IncapacidadDto
+{
+    public int Id { get; set; }
+    public DateTime FechaInicio { get; set; }
+    public DateTime FechaFin { get; set; }
+}
+
+public class DiaFestivoDto
+{
+    public int Id { get; set; }
+    public DateTime Fecha { get; set; }
+    public string Descripcion { get; set; } = string.Empty;
+    public bool EsOficial { get; set; }
+}
+
+public class VacacionDto
+{
+    public int Id { get; set; }
+    public DateTime FechaInicio { get; set; }
+    public DateTime FechaFin { get; set; }
+    public string? Observaciones { get; set; }
 }
 
 public record AdminLoginRequestDto(string IdUsuario, string Password);

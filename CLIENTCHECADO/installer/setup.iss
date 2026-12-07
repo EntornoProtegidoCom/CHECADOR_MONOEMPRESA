@@ -1,6 +1,6 @@
 ; installer/setup.iss
 #define MyAppName "ChecadorDesktop"
-#define MyAppVersion "1.0.5"
+#define MyAppVersion "1.0.7"
 #define MyAppPublisher "Entorno Protegido"
 #define MyAppExeName "ChecadorDesktop.exe"
 #define RequiredDotNetRuntime "8.0.33"

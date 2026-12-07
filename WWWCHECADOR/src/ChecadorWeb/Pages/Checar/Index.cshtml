@@ -1,0 +1,44 @@
+@page
+@model ChecadorWeb.Pages.Checar.IndexModel
+@{
+    ViewData["Title"] = "Registrar asistencia";
+}
+<div class="checar-caja">
+    <div class="text-center mb-4">
+        <div class="marca fs-3">Checador</div>
+        <p class="text-muted mb-0">Registro de asistencia</p>
+    </div>
+    <div class="tarjeta p-4 shadow-sm">
+        <h1 class="h5 mb-3">Registrar marcaje</h1>
+
+        <div id="checarAviso" class="alert alert-secondary" role="status">Solicitando acceso a la cámara…</div>
+
+        <div class="checar-video-caja mb-3">
+            <video id="checarVideo" class="checar-video" autoplay playsinline muted aria-label="Vista previa de la cámara"></video>
+            <canvas id="checarCanvas" class="d-none"></canvas>
+        </div>
+
+        <form id="checarForm" method="post" novalidate>
+            <div class="mb-3">
+                <label for="checarId" class="form-label">ID de trabajador</label>
+                <input id="checarId" class="form-control" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="9"
+                       autocomplete="off" autofocus required />
+            </div>
+            <div class="mb-4">
+                <label for="checarPin" class="form-label">PIN</label>
+                <input id="checarPin" class="form-control" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="9"
+                       autocomplete="off" required />
+            </div>
+            <button id="checarBoton" type="submit" class="btn btn-primary w-100" disabled>Registrar</button>
+        </form>
+
+        <div id="checarResultado" class="mt-3 d-none" role="alert" aria-live="assertive"></div>
+    </div>
+    <p class="text-center text-muted small mt-3">
+        El tipo de marcaje (entrada, salida a comer, entrada de comer o salida) se asigna automáticamente.
+        <a asp-page="/Account/Login">Acceso a administración</a>
+    </p>
+</div>
+@section Scripts {
+    <script src="~/js/checar.js" asp-append-version="true"></script>
+}

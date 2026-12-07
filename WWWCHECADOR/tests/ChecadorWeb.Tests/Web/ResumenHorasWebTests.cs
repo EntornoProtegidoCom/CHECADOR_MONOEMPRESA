@@ -42,15 +42,16 @@ public class ResumenHorasWebTests(ChecadorWebFactory factory) : IClassFixture<Ch
         using var cliente = Cliente(app);
         var html = await cliente.GetStringAsync(Ruta + "?Desde=2026-11-02&Hasta=2026-11-10&Trabajador=Jos%C3%A9%26Uno");
         Assert.Contains("INCOMPLETO", html);
-        Assert.Contains("FALTA", html);
+        Assert.Contains("SIN REGISTRO", html);
+        Assert.DoesNotContain(">FALTA<", html);
         Assert.Contains("Omisiones pendientes", html);
         Assert.Contains("TOTALES", html);
         Assert.Contains("Horas:minutos:segundos", html);
         Assert.Contains("08:00:00", html);
         Assert.Contains("07:59:56", html);
         Assert.Contains("31:29:56", html);
-        Assert.Contains("table-success", html);
-        Assert.Contains("table-warning", html);
+        Assert.DoesNotContain("table-success", html);
+        Assert.DoesNotContain("table-warning", html);
         Assert.Contains("table-danger", html);
         Assert.Contains("aria-current=\"page\"", html);
         var enlace = Regex.Matches(html, "<a\\b[^>]*href=\"([^\"]+)\"[^>]*>")
@@ -81,13 +82,15 @@ public class ResumenHorasWebTests(ChecadorWebFactory factory) : IClassFixture<Ch
         Assert.Equal("Total del periodo (hrs)", hoja.Cell(1, 12).GetString());
         Assert.Equal(XLColor.FromHtml("#1F4E78"), hoja.Cell(1, 1).Style.Fill.BackgroundColor);
         Assert.Equal(XLColor.White, hoja.Cell(1, 1).Style.Font.FontColor);
-        Assert.Equal(XLColor.FromHtml("#E2EFDA"), hoja.Cell(2, 3).Style.Fill.BackgroundColor);
+        Assert.Equal(XLFillPatternValues.None, hoja.Cell(2, 3).Style.Fill.PatternType);
         Assert.Equal(8.0 / 24, hoja.Cell(2, 3).GetTimeSpan().TotalDays, 12);
         Assert.Equal(XLDataType.TimeSpan, hoja.Cell(2, 3).DataType);
         Assert.Equal(FormatoDuracion.Excel, hoja.Cell(2, 3).Style.NumberFormat.Format);
-        Assert.Equal(XLColor.FromHtml("#FFF2CC"), hoja.Cell(2, 4).Style.Fill.BackgroundColor);
+        Assert.Equal(XLFillPatternValues.None, hoja.Cell(2, 4).Style.Fill.PatternType);
+        Assert.Equal(7.5 / 24, hoja.Cell(2, 8).GetTimeSpan().TotalDays, 12);
+        Assert.Equal(ResumenHorasExcel.FueraDeJornada, hoja.Cell(2, 8).Style.Fill.BackgroundColor);
         Assert.Equal("INCOMPLETO", hoja.Cell(2, 5).GetString());
-        Assert.Equal("FALTA", hoja.Cell(2, 6).GetString());
+        Assert.Equal("SIN REGISTRO", hoja.Cell(2, 6).GetString());
         Assert.Equal(XLColor.FromHtml("#FCE4D6"), hoja.Cell(2, 5).Style.Fill.BackgroundColor);
         Assert.Equal(XLColor.FromHtml("#FCE4D6"), hoja.Cell(2, 6).Style.Fill.BackgroundColor);
         Assert.Equal(15.999 / 24, hoja.Cell(2, 10).GetTimeSpan().TotalDays, 12);

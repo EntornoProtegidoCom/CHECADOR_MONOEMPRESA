@@ -17,6 +17,7 @@ public class AlertNotificationForm : Form
     private readonly SQLiteRepository _repository;
     private readonly ApiClientService _apiClient;
     private readonly WebcamService _webcamService;
+    private readonly CalendarioLaboralService _calendario;
     private readonly bool _permitirPosponer;
     private readonly bool _needPin;
     private readonly DateTime _fechaAlerta;
@@ -42,6 +43,7 @@ public class AlertNotificationForm : Form
         SQLiteRepository repository,
         ApiClientService apiClient,
         WebcamService webcamService,
+        CalendarioLaboralService calendario,
         Rectangle areaTrabajo)
     {
         _tipoRegistro = tipoRegistro;
@@ -50,6 +52,7 @@ public class AlertNotificationForm : Form
         _repository = repository;
         _apiClient = apiClient;
         _webcamService = webcamService;
+        _calendario = calendario;
         _fechaAlerta = DateTime.Now.Date;
         _permitirPosponer = CargarPermitirPosponerDesdeConfig();
         _needPin = CargarNeedPinDesdeConfig();
@@ -483,7 +486,8 @@ public class AlertNotificationForm : Form
     private bool ValidarVigencia(DateTime ahora)
     {
         bool mismoDia = ahora.Date == _fechaAlerta;
-        bool diaLaborable = AlertScheduler.EsDiaLaboral(ahora);
+        var evaluacion = _calendario.Evaluar(ahora, _trabajador.IdTrabajador);
+        bool diaLaborable = evaluacion.EsLaborable;
         if (mismoDia && diaLaborable)
         {
             return true;
@@ -496,7 +500,7 @@ public class AlertNotificationForm : Form
             _repository.RegistrarLog(
                 "INFO",
                 "Alerta",
-                $"Alerta tipo {_tipoRegistro} cerrada por vigencia. FechaAlerta={_fechaAlerta:yyyy-MM-dd}; FechaActual={ahora:yyyy-MM-dd}; DiaLaborable={diaLaborable}.");
+                $"Alerta tipo {_tipoRegistro} cerrada por vigencia. FechaAlerta={_fechaAlerta:yyyy-MM-dd}; FechaActual={ahora:yyyy-MM-dd}; DiaLaborable={diaLaborable}; Motivo={evaluacion.MotivoLog}.");
         }
 
         _cierreAutorizado = true;

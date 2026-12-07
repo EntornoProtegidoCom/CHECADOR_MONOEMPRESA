@@ -25,6 +25,7 @@ builder.Services.Configure<SeguridadOptions>(builder.Configuration.GetSection(Se
 builder.Services.Configure<HeartbeatOptions>(builder.Configuration.GetSection(HeartbeatOptions.Seccion));
 builder.Services.Configure<HorariosOptions>(builder.Configuration.GetSection(HorariosOptions.Seccion));
 builder.Services.Configure<AuditoriaOptions>(builder.Configuration.GetSection(AuditoriaOptions.Seccion));
+builder.Services.Configure<ChecadaOptions>(builder.Configuration.GetSection(ChecadaOptions.Seccion));
 
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpContextAccessor();
@@ -43,8 +44,11 @@ builder.Services.AddScoped<IResumenHorasService, ResumenHorasService>();
 builder.Services.AddScoped<IPanelService, PanelService>();
 builder.Services.AddScoped<IDiaFestivoService, DiaFestivoService>();
 builder.Services.AddScoped<IVacacionService, VacacionService>();
+builder.Services.AddScoped<IIncapacidadService, IncapacidadService>();
+builder.Services.AddScoped<IChecadaService, ChecadaService>();
 
 var seguridad = builder.Configuration.GetSection(SeguridadOptions.Seccion).Get<SeguridadOptions>() ?? new SeguridadOptions();
+var checada = builder.Configuration.GetSection(ChecadaOptions.Seccion).Get<ChecadaOptions>() ?? new ChecadaOptions();
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
@@ -82,6 +86,9 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "desconocido",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, seguridad.IntentosLoginPorMinuto), Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("checada", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "desconocido",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = Math.Max(1, checada.SolicitudesPorMinuto), Window = TimeSpan.FromMinutes(1) }));
 });
 
 builder.Services.AddRazorPages(o =>
@@ -89,6 +96,7 @@ builder.Services.AddRazorPages(o =>
     o.Conventions.AllowAnonymousToPage("/Account/Login");
     o.Conventions.AllowAnonymousToPage("/Account/AccesoDenegado");
     o.Conventions.AllowAnonymousToPage("/Error");
+    o.Conventions.AllowAnonymousToPage("/Checar/Index");
 });
 
 var app = builder.Build();

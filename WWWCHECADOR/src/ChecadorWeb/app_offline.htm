@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sitio en mantenimiento · Checador</title>
+    <style>
+        :root {
+            --chk-primario: #1f4e79;
+            --chk-primario-oscuro: #163a5b;
+            --chk-fondo: #f4f6f9;
+            --chk-borde: #dde3ea;
+            --chk-texto-suave: #5b6675;
+        }
+
+        * { box-sizing: border-box; }
+
+        html { font-size: 15px; }
+        @media (min-width: 768px) { html { font-size: 16px; } }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: var(--chk-fondo);
+            color: #1d2530;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "Liberation Sans", Arial, sans-serif;
+            line-height: 1.5;
+        }
+
+        .topbar {
+            background: var(--chk-primario);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, .15);
+            padding: .5rem 1rem;
+            color: #fff;
+        }
+        .topbar .marca { font-size: 1.05rem; font-weight: 600; }
+        .topbar .marca span { color: rgba(255, 255, 255, .5); font-weight: 400; }
+
+        main {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1rem;
+        }
+
+        .tarjeta {
+            background: #fff;
+            border: 1px solid var(--chk-borde);
+            border-radius: .5rem;
+            padding: 2rem 1.5rem;
+            max-width: 34rem;
+            width: 100%;
+            text-align: center;
+        }
+
+        .icono {
+            width: 4rem;
+            height: 4rem;
+            margin: 0 auto 1rem;
+            border-radius: 50%;
+            background: #eef2f7;
+            color: var(--chk-primario);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .icono svg { width: 2rem; height: 2rem; }
+
+        h1 { font-size: 1.5rem; margin: 0 0 .75rem; }
+        p { margin: 0 0 .5rem; }
+        .subtitulo { color: var(--chk-texto-suave); font-size: .9rem; }
+
+        .btn {
+            display: inline-block;
+            margin-top: 1rem;
+            padding: .5rem 1rem;
+            border: 1px solid var(--chk-primario);
+            border-radius: .375rem;
+            background: var(--chk-primario);
+            color: #fff;
+            font: inherit;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .btn:hover, .btn:focus { background: var(--chk-primario-oscuro); border-color: var(--chk-primario-oscuro); }
+        .btn:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="marca">Checador <span>Administración</span></div>
+    </header>
+
+    <main>
+        <section class="tarjeta" role="status" aria-live="polite">
+            <div class="icono" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.1-.6-.6-2.1z" />
+                </svg>
+            </div>
+            <h1>El sitio está siendo modificado</h1>
+            <p>Estamos realizando tareas de mantenimiento y actualización para mejorar el servicio.</p>
+            <p class="subtitulo">Por favor, vuelve a intentarlo en unos minutos. Disculpa las molestias.</p>
+            <button type="button" class="btn" onclick="location.reload()">Reintentar</button>
+        </section>
+    </main>
+</body>
+</html>

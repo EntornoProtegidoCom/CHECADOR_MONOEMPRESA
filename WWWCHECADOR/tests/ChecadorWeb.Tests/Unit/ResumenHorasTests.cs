@@ -95,14 +95,35 @@ public class ResumenHorasTests
     }
 
     [Fact]
-    public void Sin_marcajes_es_falta_y_cuenta_como_omision()
+    public void Sin_marcajes_es_sin_registro_y_cuenta_como_omision()
     {
         var detalle = CalculadorJornada.Calcular([]);
-        Assert.Equal("FALTA", detalle.Estatus);
+        Assert.Equal("SIN REGISTRO", detalle.Estatus);
         Assert.True(detalle.EsIncompleto);
+        Assert.False(detalle.FueraDeJornada);
         Assert.Equal(0, detalle.HorasEfectivas);
         var empleado = new ResumenHorasEmpleadoDto { Dias = { [Dia] = detalle } };
         Assert.True(empleado.TieneOmisiones);
+    }
+
+    [Theory]
+    [InlineData(7, 49, 59, true)]
+    [InlineData(7, 50, 0, false)]
+    [InlineData(8, 0, 0, false)]
+    [InlineData(8, 10, 0, false)]
+    [InlineData(8, 10, 1, true)]
+    [InlineData(4, 0, 0, true)]
+    public void Fuera_de_jornada_solo_fuera_de_0750_a_0810_inclusive(int h, int m, int s, bool fuera)
+    {
+        var detalle = new DetalleJornadaDiaDto { HorasEfectivas = new TimeSpan(h, m, s).TotalHours };
+        Assert.Equal(fuera, detalle.FueraDeJornada);
+    }
+
+    [Fact]
+    public void Fuera_de_jornada_usa_el_valor_redondeado_al_segundo_que_se_muestra()
+    {
+        Assert.False(new DetalleJornadaDiaDto { HorasEfectivas = (8 * 3600 + 600.4) / 3600 }.FueraDeJornada);
+        Assert.False(new DetalleJornadaDiaDto { HorasEfectivas = (7 * 3600 + 3000 - 0.4) / 3600 }.FueraDeJornada);
     }
 
     [Fact]

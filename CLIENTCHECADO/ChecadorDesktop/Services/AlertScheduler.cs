@@ -8,10 +8,12 @@ public class AlertScheduler
     private readonly SQLiteRepository _repository;
     private readonly ApiClientService _apiClient;
     private readonly WebcamService _webcamService;
+    private readonly CalendarioLaboralService _calendario;
 
     private WorkerCacheItem? _trabajadorActual;
     private CancellationTokenSource? _cts;
     private bool _isRunning;
+    private string? _ultimaOmisionRegistrada;
 
     // Control de pospuesto en memoria
     private DateTime _comidaSalidaPospuestaHasta = DateTime.MinValue;
@@ -21,11 +23,12 @@ public class AlertScheduler
 
     public event EventHandler<(int TipoRegistro, string HoraOficial)>? OnAlertaDisparada;
 
-    public AlertScheduler(SQLiteRepository repository, ApiClientService apiClient, WebcamService webcamService)
+    public AlertScheduler(SQLiteRepository repository, ApiClientService apiClient, WebcamService webcamService, CalendarioLaboralService calendario)
     {
         _repository = repository;
         _apiClient = apiClient;
         _webcamService = webcamService;
+        _calendario = calendario;
     }
 
     public void AsignarTrabajador(WorkerCacheItem trabajador)
@@ -97,8 +100,14 @@ public class AlertScheduler
         if (_trabajadorActual == null) return;
 
         DateTime ahora = DateTime.Now;
-        if (!EsDiaLaboral(ahora))
+        var evaluacion = _calendario.Evaluar(ahora, _trabajadorActual.IdTrabajador);
+        if (!evaluacion.EsLaborable)
+        {
+            RegistrarOmisionUnaVez(ahora, evaluacion);
             return;
+        }
+
+        _ultimaOmisionRegistrada = null;
 
         var ultimo = _repository.ObtenerUltimoRegistroDelDia(_trabajadorActual.IdTrabajador, ahora);
         int ultimoTipo = ultimo?.TipoRegistro ?? 0;
@@ -139,6 +148,18 @@ public class AlertScheduler
         }
     }
 
+    private void RegistrarOmisionUnaVez(DateTime ahora, EvaluacionDiaLaboral evaluacion)
+    {
+        string clave = $"{ahora:yyyy-MM-dd}|{evaluacion.MotivoLog}";
+        if (_ultimaOmisionRegistrada == clave) return;
+
+        _ultimaOmisionRegistrada = clave;
+        _repository.RegistrarLog(
+            "INFO",
+            "AlertScheduler",
+            $"Alertas omitidas el {ahora:yyyy-MM-dd}: {evaluacion.MotivoLog}.");
+    }
+
     private bool PuedeDisparar(int tipoRegistro, DateTime ahora)
     {
         if (!_ultimosDisparosPorTipo.TryGetValue(tipoRegistro, out var ultimaEjecucion))
@@ -166,10 +187,5 @@ public class AlertScheduler
         }
 
         return false;
-    }
-
-    public static bool EsDiaLaboral(DateTime fecha)
-    {
-        return fecha.DayOfWeek is not DayOfWeek.Saturday and not DayOfWeek.Sunday;
     }
 }

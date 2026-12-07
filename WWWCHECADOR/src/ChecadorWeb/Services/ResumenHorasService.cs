@@ -13,7 +13,7 @@ public static class CalculadorJornada
     {
         var ordenados = marcajes.OrderBy(m => m.Hora).ToArray();
         if (ordenados.Length == 0)
-            return new DetalleJornadaDiaDto { EsIncompleto = true, Estatus = "FALTA" };
+            return new DetalleJornadaDiaDto { EsIncompleto = true, Estatus = DetalleJornadaDiaDto.SinRegistro };
 
         var tipos = ordenados.Select(m => m.Tipo).ToArray();
         var valida = tipos.SequenceEqual(new short[] { 1, 4 })

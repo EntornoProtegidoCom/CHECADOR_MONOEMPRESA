@@ -59,10 +59,28 @@ public sealed class ResumenHorasEmpleadoDto
 
 public sealed class DetalleJornadaDiaDto
 {
+    public const string SinRegistro = "SIN REGISTRO";
+    public const long SegundosJornadaMinima = 7 * 3600 + 50 * 60;
+    public const long SegundosJornadaMaxima = 8 * 3600 + 10 * 60;
+
     public double HorasEfectivas { get; set; }
     public TimeSpan? TiempoComida { get; set; }
     public bool EsIncompleto { get; set; }
     public string Estatus { get; set; } = "OK";
+
+    /// <summary>
+    /// Jornada válida fuera del rango 07:50:00–08:10:00 (inclusivo). Se compara contra el valor
+    /// redondeado al segundo para coincidir con lo que se muestra.
+    /// </summary>
+    public bool FueraDeJornada
+    {
+        get
+        {
+            if (EsIncompleto) return false;
+            var segundos = (long)Math.Round(HorasEfectivas * 3600, MidpointRounding.AwayFromZero);
+            return segundos < SegundosJornadaMinima || segundos > SegundosJornadaMaxima;
+        }
+    }
 }
 
 public sealed record ReporteHorasResultado(

@@ -342,6 +342,20 @@ public class ServiciosIntegracionTests
     }
 
     [SkippableFact]
+    public async Task Exportacion_horario_diario_genera_una_fila_por_trabajador_activo_y_fecha()
+    {
+        RequiereBd();
+        await using var c = await ContextoRevertido.CrearAsync();
+        var desde = DateOnly.FromDateTime(DateTime.Today).AddDays(-6);
+        var filtro = new MarcajeFiltro { Desde = desde, Hasta = desde.AddDays(6) };
+        var filas = await c.Marcajes.ExportarHorarioDiarioAsync(filtro);
+        Assert.DoesNotContain(filas, f => f.Fecha.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday);
+        Assert.All(filas.GroupBy(f => f.IdTrabajador), g =>
+            Assert.Equal(g.Count(), g.Select(f => f.Fecha).Distinct().Count()));
+        Assert.Single(filas.GroupBy(f => f.IdTrabajador).Select(g => g.Count()).Distinct().DefaultIfEmpty(0));
+    }
+
+    [SkippableFact]
     public async Task Consultas_de_lectura_funcionan_con_datos_reales()
     {
         RequiereBd();

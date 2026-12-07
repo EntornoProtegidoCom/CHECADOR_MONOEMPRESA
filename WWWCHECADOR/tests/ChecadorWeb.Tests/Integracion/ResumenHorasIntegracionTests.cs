@@ -22,7 +22,7 @@ public class ResumenHorasIntegracionTests
         foreach (var empleado in reporte.Empleados)
         {
             var dia = Assert.Single(empleado.Dias).Value;
-            Assert.Equal("FALTA", dia.Estatus);
+            Assert.Equal("SIN REGISTRO", dia.Estatus);
             Assert.True(empleado.TieneOmisiones);
             Assert.Equal(0, empleado.TotalHorasSemanales);
         }

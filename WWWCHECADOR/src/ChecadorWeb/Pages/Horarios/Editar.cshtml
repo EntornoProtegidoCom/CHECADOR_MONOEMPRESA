@@ -1,10 +1,12 @@
 @page "{id:int}"
 @model ChecadorWeb.Pages.Horarios.EditarModel
 @{
-    ViewData["Title"] = "Editar horario y vacaciones";
+    ViewData["Title"] = "Editar horario, vacaciones e incapacidades";
     ViewData["PermiteCruceMedianoche"] = Model.PermiteCruceMedianoche;
     var id = RouteData.Values["id"];
     var esTabVacaciones = Model.TabActiva == "vacaciones";
+    var esTabIncapacidades = Model.TabActiva == "incapacidades";
+    var esTabTurno = !esTabVacaciones && !esTabIncapacidades;
 }
 <div class="encabezado-pagina">
     <div>
@@ -27,7 +29,7 @@ else
 {
     <ul class="nav nav-tabs mb-4" id="tabsHorario" role="tablist">
         <li class="nav-item" role="presentation">
-            <button class="nav-link @(!esTabVacaciones ? "active" : "")" id="turno-tab" data-bs-toggle="tab" data-bs-target="#tab-turno" type="button" role="tab" aria-controls="tab-turno" aria-selected="@(!esTabVacaciones ? "true" : "false")">
+            <button class="nav-link @(esTabTurno ? "active" : "")" id="turno-tab" data-bs-toggle="tab" data-bs-target="#tab-turno" type="button" role="tab" aria-controls="tab-turno" aria-selected="@(esTabTurno ? "true" : "false")">
                 Turno Regular
             </button>
         </li>
@@ -40,11 +42,20 @@ else
                 }
             </button>
         </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link @(esTabIncapacidades ? "active" : "")" id="incapacidades-tab" data-bs-toggle="tab" data-bs-target="#tab-incapacidades" type="button" role="tab" aria-controls="tab-incapacidades" aria-selected="@(esTabIncapacidades ? "true" : "false")">
+                Incapacidades / Bajas Médicas
+                @if (Model.Incapacidades.Count(i => i.Estatus) > 0)
+                {
+                    <span class="badge bg-warning text-dark ms-1">@Model.Incapacidades.Count(i => i.Estatus)</span>
+                }
+            </button>
+        </li>
     </ul>
 
     <div class="tab-content" id="tabsHorarioContenido">
         @* ── TAB 1: TURNO REGULAR ─────────────────────────────────────────── *@
-        <div class="tab-pane fade @(!esTabVacaciones ? "show active" : "")" id="tab-turno" role="tabpanel" aria-labelledby="turno-tab">
+        <div class="tab-pane fade @(esTabTurno ? "show active" : "")" id="tab-turno" role="tabpanel" aria-labelledby="turno-tab">
             <form method="post" novalidate data-texto-cargando="Guardando…">
                 <input type="hidden" asp-for="Datos.Sello" />
                 <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
@@ -102,6 +113,12 @@ else
                                             <span class="badge @(v.Estatus ? "bg-info text-dark" : "bg-light text-muted")">
                                                 @v.DiasTomados @(v.DiasTomados == 1 ? "día" : "días")
                                             </span>
+                                            @if (v.DiasDescontados > 0)
+                                            {
+                                                <div class="small text-danger mt-1">
+                                                    −@v.DiasDescontados @(v.DiasDescontados == 1 ? "día hábil" : "días hábiles") por incapacidad
+                                                </div>
+                                            }
                                         </td>
                                         <td data-label="Periodo">
                                             @(v.PeriodoAnio?.ToString() ?? "—")
@@ -149,6 +166,164 @@ else
                 }
             </div>
         </div>
+
+        @* ── TAB 3: INCAPACIDADES / BAJAS MÉDICAS ────────────────────────── *@
+        <div class="tab-pane fade @(esTabIncapacidades ? "show active" : "")" id="tab-incapacidades" role="tabpanel" aria-labelledby="incapacidades-tab">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h2 class="fs-5 mb-0">Incapacidades / Bajas Médicas</h2>
+                    <p class="text-muted small mb-0">Tienen prioridad sobre festivos y vacaciones; esos días no cuentan como falta.</p>
+                </div>
+                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalIncapacidad">
+                    + Registrar Incapacidad
+                </button>
+            </div>
+
+            <div class="tarjeta p-0 p-md-2">
+                @if (Model.Incapacidades.Count == 0)
+                {
+                    <partial name="_EstadoVacio" model="@("El empleado no tiene incapacidades registradas.")" />
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0 tabla-responsiva">
+                            <caption class="visually-hidden">Incapacidades del trabajador</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Rango de Fechas</th>
+                                    <th scope="col">Días</th>
+                                    <th scope="col">Ramo / Certificado</th>
+                                    <th scope="col">Folio</th>
+                                    <th scope="col">Diagnóstico</th>
+                                    <th scope="col">Estatus</th>
+                                    <th scope="col">Registrado / Actualizado</th>
+                                    <th scope="col"><span class="visually-hidden">Acciones</span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var i in Model.Incapacidades)
+                                {
+                                    <tr class="@(!i.Estatus ? "table-secondary text-muted" : "")">
+                                        <td data-label="Rango de Fechas">
+                                            <strong>@i.FechaInicio.ToString("dd/MM/yyyy")</strong> al <strong>@i.FechaFin.ToString("dd/MM/yyyy")</strong>
+                                        </td>
+                                        <td data-label="Días">
+                                            <span class="badge @(i.Estatus ? "bg-warning text-dark" : "bg-light text-muted")">
+                                                @i.DiasIncapacidad @(i.DiasIncapacidad == 1 ? "día" : "días")
+                                            </span>
+                                        </td>
+                                        <td data-label="Ramo / Certificado">
+                                            <div>@EtiquetasIncapacidad.Ramo(i.RamoIncapacidad)</div>
+                                            <div class="text-muted small">@EtiquetasIncapacidad.Certificado(i.TipoCertificado)</div>
+                                        </td>
+                                        <td data-label="Folio">@(string.IsNullOrWhiteSpace(i.FolioIncapacidad) ? "—" : i.FolioIncapacidad)</td>
+                                        <td data-label="Diagnóstico">@(string.IsNullOrWhiteSpace(i.Diagnostico) ? "—" : i.Diagnostico)</td>
+                                        <td data-label="Estatus">
+                                            @if (i.Estatus)
+                                            {
+                                                <span class="badge bg-success badge-estado">Activa</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary badge-estado">Cancelada</span>
+                                            }
+                                        </td>
+                                        <td data-label="Registro">
+                                            <div class="small">@i.CreateTime.ToString("dd/MM/yyyy HH:mm")</div>
+                                            <div class="text-muted small">Por: @(i.CreateUsuario ?? "—")</div>
+                                        </td>
+                                        <td class="celda-acciones">
+                                            @if (i.Estatus)
+                                            {
+                                                <form method="post" asp-page-handler="CancelarIncapacidad"
+                                                      asp-route-id="@id"
+                                                      asp-route-idIncapacidad="@i.Id"
+                                                      class="d-inline"
+                                                      data-confirmar="¿Está seguro de cancelar la incapacidad del @i.FechaInicio.ToString("dd/MM/yyyy") al @i.FechaFin.ToString("dd/MM/yyyy")?"
+                                                      data-confirmar-boton="Cancelar Incapacidad"
+                                                      data-confirmar-clase="btn-danger">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger">Cancelar</button>
+                                                </form>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted small">Inactiva</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @* ── MODAL DE CAPTURA DE INCAPACIDAD ─────────────────────────────────── *@
+    <div class="modal fade" id="modalIncapacidad" tabindex="-1" aria-labelledby="modalIncapacidadTitulo" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form method="post" asp-page-handler="GuardarIncapacidad" asp-route-id="@id" novalidate id="formIncapacidad">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="modalIncapacidadTitulo">Registrar Incapacidad</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label" asp-for="NuevaIncapacidad.FechaInicio">Fecha Inicio <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control" asp-for="NuevaIncapacidad.FechaInicio" id="incFechaInicio" required />
+                                <span class="text-danger small" asp-validation-for="NuevaIncapacidad.FechaInicio"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" asp-for="NuevaIncapacidad.FechaFin">Fecha Fin <span class="text-danger">*</span></label>
+                                <input type="date" class="form-control" asp-for="NuevaIncapacidad.FechaFin" id="incFechaFin" required />
+                                <span class="text-danger small" asp-validation-for="NuevaIncapacidad.FechaFin"></span>
+                            </div>
+                            <div class="col-12">
+                                <div class="small text-muted" id="incDiasCalculados" aria-live="polite"></div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" asp-for="NuevaIncapacidad.RamoIncapacidad">Ramo <span class="text-danger">*</span></label>
+                                <select class="form-select" asp-for="NuevaIncapacidad.RamoIncapacidad" required>
+                                    <option value="1">Enfermedad General</option>
+                                    <option value="2">Riesgo de Trabajo</option>
+                                    <option value="3">Maternidad</option>
+                                </select>
+                                <span class="text-danger small" asp-validation-for="NuevaIncapacidad.RamoIncapacidad"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" asp-for="NuevaIncapacidad.TipoCertificado">Tipo de certificado</label>
+                                <select class="form-select" asp-for="NuevaIncapacidad.TipoCertificado">
+                                    <option value="1">Inicial</option>
+                                    <option value="2">Subsecuente</option>
+                                    <option value="3">Única</option>
+                                    <option value="4">Recaída</option>
+                                </select>
+                                <span class="text-danger small" asp-validation-for="NuevaIncapacidad.TipoCertificado"></span>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" asp-for="NuevaIncapacidad.FolioIncapacidad">Folio (IMSS / certificado)</label>
+                                <input type="text" class="form-control" asp-for="NuevaIncapacidad.FolioIncapacidad" maxlength="50" autocomplete="off" />
+                                <span class="text-danger small" asp-validation-for="NuevaIncapacidad.FolioIncapacidad"></span>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label" asp-for="NuevaIncapacidad.Diagnostico">Diagnóstico / Observaciones</label>
+                                <textarea class="form-control" asp-for="NuevaIncapacidad.Diagnostico" rows="3" maxlength="250"></textarea>
+                                <span class="text-danger small" asp-validation-for="NuevaIncapacidad.Diagnostico"></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+                        <button type="submit" class="btn btn-primary" data-texto-cargando="Guardando…">Guardar Incapacidad</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 
     @* ── MODAL DE CAPTURA DE VACACIONES ──────────────────────────────────── *@
@@ -174,9 +349,8 @@ else
                                 <span class="text-danger small" asp-validation-for="NuevaVacacion.FechaFin"></span>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label" asp-for="NuevaVacacion.DiasTomados">Días Tomados <span class="text-danger">*</span></label>
-                                <input type="number" min="1" max="365" class="form-control" asp-for="NuevaVacacion.DiasTomados" id="vacDiasTomados" required />
-                                <span class="text-danger small" asp-validation-for="NuevaVacacion.DiasTomados"></span>
+                                <label class="form-label">Días tomados (calculado)</label>
+                                <div class="form-control-plaintext fw-semibold" id="vacDiasCalculados" aria-live="polite">—</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" asp-for="NuevaVacacion.PeriodoAnio">Periodo (Año)</label>
@@ -211,43 +385,43 @@ else
             if (modalVac && window.bootstrap) { new bootstrap.Modal(modalVac).show(); }
                 </text>
             }
-            const fInicio = document.getElementById('vacFechaInicio');
-            const fFin = document.getElementById('vacFechaFin');
-            const dTomados = document.getElementById('vacDiasTomados');
+            @if (esTabIncapacidades && !ViewData.ModelState.IsValid)
+            {
+                <text>
+            const modalInc = document.getElementById('modalIncapacidad');
+            if (modalInc && window.bootstrap) { new bootstrap.Modal(modalInc).show(); }
+                </text>
+            }
+            // Los días son derivados (columna calculada en BD): aquí solo se muestran como vista previa.
+            function vincularRango(inicioId, finId, destinoId, formato) {
+                const inicio = document.getElementById(inicioId);
+                const fin = document.getElementById(finId);
+                const destino = document.getElementById(destinoId);
+                if (!inicio || !fin || !destino) return;
 
-            function calcularDiasSugeridos() {
-                if (!fInicio || !fFin || !dTomados) return;
-                if (!fInicio.value || !fFin.value) return;
-
-                const d1 = new Date(fInicio.value + 'T00:00:00');
-                const d2 = new Date(fFin.value + 'T00:00:00');
-                if (d2 >= d1) {
-                    const diffTime = Math.abs(d2 - d1);
-                    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-                    if (!dTomados.value || dTomados.dataset.autoCalculado === 'true') {
-                        dTomados.value = diffDays;
-                        dTomados.dataset.autoCalculado = 'true';
-                    }
+                function actualizar() {
+                    destino.textContent = formato('');
+                    if (!inicio.value || !fin.value) return;
+                    const d1 = new Date(inicio.value + 'T00:00:00');
+                    const d2 = new Date(fin.value + 'T00:00:00');
+                    if (d2 < d1) return;
+                    destino.textContent = formato(Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1);
                 }
-            }
 
-            if (fInicio && fFin) {
-                fInicio.addEventListener('change', function () {
-                    if (fFin.value && fFin.value < fInicio.value) {
-                        fFin.value = fInicio.value;
+                inicio.addEventListener('change', function () {
+                    if (fin.value && fin.value < inicio.value) {
+                        fin.value = inicio.value;
                     }
-                    calcularDiasSugeridos();
+                    actualizar();
                 });
-                fFin.addEventListener('change', function () {
-                    calcularDiasSugeridos();
-                });
+                fin.addEventListener('change', actualizar);
+                actualizar();
             }
 
-            if (dTomados) {
-                dTomados.addEventListener('input', function () {
-                    dTomados.dataset.autoCalculado = 'false';
-                });
-            }
+            vincularRango('incFechaInicio', 'incFechaFin', 'incDiasCalculados',
+                dias => dias === '' ? '' : 'Días naturales de incapacidad: ' + dias);
+            vincularRango('vacFechaInicio', 'vacFechaFin', 'vacDiasCalculados',
+                dias => dias === '' ? '—' : dias + (dias === 1 ? ' día' : ' días'));
         });
     </script>
 }

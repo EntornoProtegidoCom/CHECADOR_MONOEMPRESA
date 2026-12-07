@@ -7,6 +7,8 @@ namespace ChecadorWeb.Services;
 
 public static class ResumenHorasExcel
 {
+    public static readonly XLColor FueraDeJornada = XLColor.FromHtml("#FFC7CE");
+
     public static byte[] Generar(ReporteHorasResultado reporte, CancellationToken ct = default)
     {
         using var libro = new XLWorkbook();
@@ -50,8 +52,11 @@ public static class ResumenHorasExcel
                 {
                     celda.Value = FormatoDuracion.DiasParaExcel(detalle.HorasEfectivas);
                     celda.Style.NumberFormat.Format = FormatoDuracion.Excel;
-                    celda.Style.Fill.BackgroundColor = XLColor.FromHtml(
-                        detalle.HorasEfectivas >= 8 ? "#E2EFDA" : "#FFF2CC");
+                    if (detalle.FueraDeJornada)
+                    {
+                        celda.Style.Fill.BackgroundColor = FueraDeJornada;
+                        celda.Style.Font.FontColor = XLColor.DarkRed;
+                    }
                 }
             }
             var totalesSemana = empleado.TotalesPorSemana;

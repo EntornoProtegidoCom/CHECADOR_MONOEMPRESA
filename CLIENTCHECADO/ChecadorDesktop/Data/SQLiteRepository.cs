@@ -102,6 +102,44 @@ CREATE TABLE IF NOT EXISTS BITACORA_LOCAL (
 );
 
 CREATE INDEX IF NOT EXISTS IDX_BITACORA_FECHA ON BITACORA_LOCAL(FechaHora);
+
+CREATE TABLE IF NOT EXISTS DIAS_FESTIVOS_CACHE (
+    Fecha TEXT PRIMARY KEY,
+    IdServidor INTEGER NOT NULL,
+    Descripcion TEXT NOT NULL,
+    EsOficial INTEGER NOT NULL DEFAULT 1,
+    FechaSincronizacion TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS VACACIONES_CACHE (
+    IdTrabajador INTEGER NOT NULL,
+    IdServidor INTEGER NOT NULL,
+    FechaInicio TEXT NOT NULL,
+    FechaFin TEXT NOT NULL,
+    Observaciones TEXT NULL,
+    FechaSincronizacion TEXT NOT NULL,
+    PRIMARY KEY (IdTrabajador, IdServidor)
+);
+
+CREATE INDEX IF NOT EXISTS IDX_VACACIONES_CACHE_RANGO ON VACACIONES_CACHE(IdTrabajador, FechaInicio, FechaFin);
+
+CREATE TABLE IF NOT EXISTS INCAPACIDADES_CACHE (
+    IdTrabajador INTEGER NOT NULL,
+    IdServidor INTEGER NOT NULL,
+    FechaInicio TEXT NOT NULL,
+    FechaFin TEXT NOT NULL,
+    FechaSincronizacion TEXT NOT NULL,
+    PRIMARY KEY (IdTrabajador, IdServidor)
+);
+
+CREATE INDEX IF NOT EXISTS IDX_INCAPACIDADES_CACHE_RANGO ON INCAPACIDADES_CACHE(IdTrabajador, FechaInicio, FechaFin);
+
+CREATE TABLE IF NOT EXISTS CALENDARIO_SYNC_ESTADO (
+    IdTrabajador INTEGER PRIMARY KEY,
+    CubreDesde TEXT NOT NULL,
+    CubreHasta TEXT NOT NULL,
+    FechaSincronizacion TEXT NOT NULL
+);
 ";
         command.ExecuteNonQuery();
 
@@ -609,6 +647,246 @@ WHERE NBEquipo = @NBEquipo
         RegistrarLog("WARN", "Sesion", $"Sesión local invalidada. Equipo={nbEquipo}; Motivo={motivo}");
     }
 
+    /// <summary>
+    /// Reemplaza en una sola transacción los festivos y las vacaciones del trabajador dentro del
+    /// intervalo consultado con el snapshot recibido de la API y registra la cobertura.
+    /// Si algo falla se revierte todo y se conserva el caché anterior.
+    /// </summary>
+    public void GuardarCalendarioNoLaborable(
+        int idTrabajador,
+        DateTime desde,
+        DateTime hasta,
+        IEnumerable<DiaFestivoLocal> festivos,
+        IEnumerable<VacacionTrabajadorLocal> vacaciones,
+        IEnumerable<IncapacidadTrabajadorLocal> incapacidades)
+    {
+        ArgumentNullException.ThrowIfNull(festivos);
+        ArgumentNullException.ThrowIfNull(vacaciones);
+        ArgumentNullException.ThrowIfNull(incapacidades);
+
+        string desdeTxt = FormatoDia(desde);
+        string hastaTxt = FormatoDia(hasta);
+        if (string.CompareOrdinal(desdeTxt, hastaTxt) > 0)
+        {
+            throw new ArgumentException("El intervalo del calendario es inválido: desde es posterior a hasta.");
+        }
+
+        string ahoraTxt = FormatoFecha(DateTime.Now);
+
+        using var connection = CrearConexionAbierta();
+        using var tx = connection.BeginTransaction();
+
+        using (var delFestivos = connection.CreateCommand())
+        {
+            delFestivos.Transaction = tx;
+            delFestivos.CommandText = "DELETE FROM DIAS_FESTIVOS_CACHE WHERE Fecha >= @Desde AND Fecha <= @Hasta;";
+            delFestivos.Parameters.AddWithValue("@Desde", desdeTxt);
+            delFestivos.Parameters.AddWithValue("@Hasta", hastaTxt);
+            delFestivos.ExecuteNonQuery();
+        }
+
+        using (var delVacaciones = connection.CreateCommand())
+        {
+            delVacaciones.Transaction = tx;
+            delVacaciones.CommandText = @"
+DELETE FROM VACACIONES_CACHE
+WHERE IdTrabajador = @IdTrabajador
+  AND FechaInicio <= @Hasta
+  AND FechaFin >= @Desde;";
+            delVacaciones.Parameters.AddWithValue("@IdTrabajador", idTrabajador);
+            delVacaciones.Parameters.AddWithValue("@Desde", desdeTxt);
+            delVacaciones.Parameters.AddWithValue("@Hasta", hastaTxt);
+            delVacaciones.ExecuteNonQuery();
+        }
+
+        using (var delIncapacidades = connection.CreateCommand())
+        {
+            delIncapacidades.Transaction = tx;
+            delIncapacidades.CommandText = @"
+DELETE FROM INCAPACIDADES_CACHE
+WHERE IdTrabajador = @IdTrabajador
+  AND FechaInicio <= @Hasta
+  AND FechaFin >= @Desde;";
+            delIncapacidades.Parameters.AddWithValue("@IdTrabajador", idTrabajador);
+            delIncapacidades.Parameters.AddWithValue("@Desde", desdeTxt);
+            delIncapacidades.Parameters.AddWithValue("@Hasta", hastaTxt);
+            delIncapacidades.ExecuteNonQuery();
+        }
+
+        foreach (var incapacidad in incapacidades)
+        {
+            using var insIncapacidad = connection.CreateCommand();
+            insIncapacidad.Transaction = tx;
+            insIncapacidad.CommandText = @"
+INSERT OR REPLACE INTO INCAPACIDADES_CACHE (IdTrabajador, IdServidor, FechaInicio, FechaFin, FechaSincronizacion)
+VALUES (@IdTrabajador, @IdServidor, @FechaInicio, @FechaFin, @FechaSincronizacion);";
+            insIncapacidad.Parameters.AddWithValue("@IdTrabajador", idTrabajador);
+            insIncapacidad.Parameters.AddWithValue("@IdServidor", incapacidad.IdServidor);
+            insIncapacidad.Parameters.AddWithValue("@FechaInicio", FormatoDia(incapacidad.FechaInicio));
+            insIncapacidad.Parameters.AddWithValue("@FechaFin", FormatoDia(incapacidad.FechaFin));
+            insIncapacidad.Parameters.AddWithValue("@FechaSincronizacion", ahoraTxt);
+            insIncapacidad.ExecuteNonQuery();
+        }
+
+        foreach (var festivo in festivos)
+        {
+            using var insFestivo = connection.CreateCommand();
+            insFestivo.Transaction = tx;
+            insFestivo.CommandText = @"
+INSERT OR REPLACE INTO DIAS_FESTIVOS_CACHE (Fecha, IdServidor, Descripcion, EsOficial, FechaSincronizacion)
+VALUES (@Fecha, @IdServidor, @Descripcion, @EsOficial, @FechaSincronizacion);";
+            insFestivo.Parameters.AddWithValue("@Fecha", FormatoDia(festivo.Fecha));
+            insFestivo.Parameters.AddWithValue("@IdServidor", festivo.IdServidor);
+            insFestivo.Parameters.AddWithValue("@Descripcion", festivo.Descripcion ?? string.Empty);
+            insFestivo.Parameters.AddWithValue("@EsOficial", festivo.EsOficial ? 1 : 0);
+            insFestivo.Parameters.AddWithValue("@FechaSincronizacion", ahoraTxt);
+            insFestivo.ExecuteNonQuery();
+        }
+
+        foreach (var vacacion in vacaciones)
+        {
+            using var insVacacion = connection.CreateCommand();
+            insVacacion.Transaction = tx;
+            insVacacion.CommandText = @"
+INSERT OR REPLACE INTO VACACIONES_CACHE (IdTrabajador, IdServidor, FechaInicio, FechaFin, Observaciones, FechaSincronizacion)
+VALUES (@IdTrabajador, @IdServidor, @FechaInicio, @FechaFin, @Observaciones, @FechaSincronizacion);";
+            insVacacion.Parameters.AddWithValue("@IdTrabajador", idTrabajador);
+            insVacacion.Parameters.AddWithValue("@IdServidor", vacacion.IdServidor);
+            insVacacion.Parameters.AddWithValue("@FechaInicio", FormatoDia(vacacion.FechaInicio));
+            insVacacion.Parameters.AddWithValue("@FechaFin", FormatoDia(vacacion.FechaFin));
+            insVacacion.Parameters.AddWithValue("@Observaciones", (object?)vacacion.Observaciones ?? DBNull.Value);
+            insVacacion.Parameters.AddWithValue("@FechaSincronizacion", ahoraTxt);
+            insVacacion.ExecuteNonQuery();
+        }
+
+        using (var estado = connection.CreateCommand())
+        {
+            estado.Transaction = tx;
+            estado.CommandText = @"
+INSERT OR REPLACE INTO CALENDARIO_SYNC_ESTADO (IdTrabajador, CubreDesde, CubreHasta, FechaSincronizacion)
+VALUES (@IdTrabajador, @CubreDesde, @CubreHasta, @FechaSincronizacion);";
+            estado.Parameters.AddWithValue("@IdTrabajador", idTrabajador);
+            estado.Parameters.AddWithValue("@CubreDesde", desdeTxt);
+            estado.Parameters.AddWithValue("@CubreHasta", hastaTxt);
+            estado.Parameters.AddWithValue("@FechaSincronizacion", ahoraTxt);
+            estado.ExecuteNonQuery();
+        }
+
+        tx.Commit();
+    }
+
+    public CalendarioCoberturaLocal? ObtenerCoberturaCalendario(int idTrabajador)
+    {
+        using var connection = CrearConexionAbierta();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+SELECT IdTrabajador, CubreDesde, CubreHasta, FechaSincronizacion
+FROM CALENDARIO_SYNC_ESTADO
+WHERE IdTrabajador = @IdTrabajador;";
+        command.Parameters.AddWithValue("@IdTrabajador", idTrabajador);
+
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return null;
+        }
+
+        return new CalendarioCoberturaLocal
+        {
+            IdTrabajador = reader.GetInt32(0),
+            CubreDesde = ParseDia(reader.GetString(1)),
+            CubreHasta = ParseDia(reader.GetString(2)),
+            FechaSincronizacion = ParseFecha(reader.GetString(3))
+        };
+    }
+
+    public DiaFestivoLocal? ObtenerDiaFestivo(DateTime fecha)
+    {
+        using var connection = CrearConexionAbierta();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+SELECT IdServidor, Fecha, Descripcion, EsOficial
+FROM DIAS_FESTIVOS_CACHE
+WHERE Fecha = @Fecha
+LIMIT 1;";
+        command.Parameters.AddWithValue("@Fecha", FormatoDia(fecha));
+
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return null;
+        }
+
+        return new DiaFestivoLocal
+        {
+            IdServidor = reader.GetInt32(0),
+            Fecha = ParseDia(reader.GetString(1)),
+            Descripcion = reader.GetString(2),
+            EsOficial = reader.GetInt32(3) == 1
+        };
+    }
+
+    public VacacionTrabajadorLocal? ObtenerVacacionVigente(int idTrabajador, DateTime fecha)
+    {
+        using var connection = CrearConexionAbierta();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+SELECT IdServidor, IdTrabajador, FechaInicio, FechaFin, Observaciones
+FROM VACACIONES_CACHE
+WHERE IdTrabajador = @IdTrabajador
+  AND FechaInicio <= @Fecha
+  AND FechaFin >= @Fecha
+ORDER BY FechaInicio
+LIMIT 1;";
+        command.Parameters.AddWithValue("@IdTrabajador", idTrabajador);
+        command.Parameters.AddWithValue("@Fecha", FormatoDia(fecha));
+
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return null;
+        }
+
+        return new VacacionTrabajadorLocal
+        {
+            IdServidor = reader.GetInt32(0),
+            IdTrabajador = reader.GetInt32(1),
+            FechaInicio = ParseDia(reader.GetString(2)),
+            FechaFin = ParseDia(reader.GetString(3)),
+            Observaciones = reader.IsDBNull(4) ? null : reader.GetString(4)
+        };
+    }
+
+    public IncapacidadTrabajadorLocal? ObtenerIncapacidadVigente(int idTrabajador, DateTime fecha)
+    {
+        using var connection = CrearConexionAbierta();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+SELECT IdServidor, IdTrabajador, FechaInicio, FechaFin
+FROM INCAPACIDADES_CACHE
+WHERE IdTrabajador = @IdTrabajador
+  AND FechaInicio <= @Fecha
+  AND FechaFin >= @Fecha
+ORDER BY FechaInicio
+LIMIT 1;";
+        command.Parameters.AddWithValue("@IdTrabajador", idTrabajador);
+        command.Parameters.AddWithValue("@Fecha", FormatoDia(fecha));
+
+        using var reader = command.ExecuteReader();
+        if (!reader.Read())
+        {
+            return null;
+        }
+
+        return new IncapacidadTrabajadorLocal
+        {
+            IdServidor = reader.GetInt32(0),
+            IdTrabajador = reader.GetInt32(1),
+            FechaInicio = ParseDia(reader.GetString(2)),
+            FechaFin = ParseDia(reader.GetString(3))
+        };
+    }
+
     private SQLiteConnection CrearConexionAbierta()
     {
         var connection = new SQLiteConnection(_connectionString);
@@ -619,6 +897,16 @@ WHERE NBEquipo = @NBEquipo
     private static string FormatoFecha(DateTime fecha)
     {
         return fecha.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+    }
+
+    private static string FormatoDia(DateTime fecha)
+    {
+        return fecha.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    }
+
+    private static DateTime ParseDia(string fecha)
+    {
+        return DateTime.ParseExact(fecha, "yyyy-MM-dd", CultureInfo.InvariantCulture);
     }
 
     private static DateTime ParseFecha(string fecha)

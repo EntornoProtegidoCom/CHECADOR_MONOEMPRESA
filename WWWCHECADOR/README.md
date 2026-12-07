@@ -85,7 +85,7 @@ Si el rango contiene únicamente fin de semana, se solicita seleccionar otro ran
 - Secuencia diaria 1–4: salida menos entrada, sin descuento de comida.
 - Secuencias incompletas, duplicadas, desconocidas o con tiempos iguales/desordenados:
   `INCOMPLETO`, sin horas computables. No se combinan jornadas entre días.
-- Días sin registros: `FALTA`, también considerados omisiones. Esta regla se aplica
+- Días sin registros: `SIN REGISTRO`, también considerados omisiones. Esta regla se aplica
   a los días de lunes a viernes seleccionados, incluidos festivos, otros descansos
   y fechas futuras; no existe un calendario de excepciones que permita distinguirlos.
 - Las duraciones se muestran como horas:minutos:segundos, por día, por semana (lunes
@@ -96,12 +96,32 @@ Si el rango contiene únicamente fin de semana, se solicita seleccionar otro ran
   con omisiones son parciales.
 
 El botón **Descargar Excel** conserva los filtros de la consulta y genera un `.xlsx`
-con ClosedXML: encabezados azul oscuro, jornadas de al menos 8 horas en verde,
-jornadas menores a 8 horas en amarillo, omisiones en rojo y subtotales en gris.
+con ClosedXML: encabezados azul oscuro, jornadas entre 07:50:00 y 08:10:00 (inclusive)
+sin color, jornadas menores a 07:50:00 o mayores a 08:10:00 en rojo, omisiones
+(`INCOMPLETO` / `SIN REGISTRO`) en rojo claro y subtotales en gris. La página usa
+los mismos criterios de color.
 Incluye columnas semanales y total del periodo, filtros y paneles inmovilizados.
 Las duraciones son valores numéricos de Excel (fracciones de día) con formato
 `[hh]:mm:ss`, por lo que se pueden sumar y sus horas no se reinician al pasar de 24.
 No modifica marcajes ni exporta fotografías, credenciales o IP.
+
+## Módulo público de marcaje (`/Checar`)
+
+Página **sin inicio de sesión** para que el trabajador registre su asistencia con su **ID de trabajador y PIN**.
+El navegador solicita la cámara, toma la fotografía (JPEG ≤ 640 px) y la envía junto con las credenciales.
+
+- **Tipo de marcaje automático**, según el último marcaje del día en `MM_HORARIO`:
+  sin marcajes → Entrada (1); tras Entrada → Salida a comer (2) si el trabajador tiene **ambas** horas de comida en
+  `MM_TRABAJADORES`, o Salida (4) si no las tiene; tras Salida a comer → Entrada de comer (3); tras Entrada de comer → Salida (4).
+  Con la salida registrada no se aceptan más marcajes ese día.
+- El registro lo graba `sp_registro_checador` (acción `I`) con PIN explícito, por lo que conserva sus reglas: PIN y trabajador
+  activo, sin duplicar tipo en el día, espera mínima de 5 minutos, hash e imagen. Se guarda con `NBEquipo = "WEB"` (`Checada:NombreEquipo`).
+- La fotografía es obligatoria (JPEG, ≤ `Checada:TamanoMaximoFotoBytes`). La cámara requiere **HTTPS**; `Permissions-Policy`
+  habilita `camera=(self)` solo en `/Checar`.
+- Protección del PIN (4 dígitos): tras `Checada:MaxIntentosFallidos` (5) intentos fallidos el trabajador se bloquea
+  `Checada:MinutosBloqueo` (15) minutos; el contador está en memoria y se reinicia al reiniciar la aplicación. Además hay
+  límite por IP (`Checada:SolicitudesPorMinuto`) y token antifalsificación. El mensaje de error es el mismo para ID inexistente,
+  inactivo o PIN incorrecto. La auditoría nunca incluye el PIN.
 
 ## Seguridad
 
